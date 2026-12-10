@@ -72,6 +72,44 @@ void main() {
 }
 ```
 
+## Coalescing Continuous Edits
+
+A slider drag or another continuous gesture can emit many intermediate states.
+Wrap the gesture in a history group so the complete sequence occupies one
+undo/redo step:
+
+```dart
+final groupId = cubit.beginHistoryGroup('volume');
+
+for (final value in dragValues) {
+  cubit.updateVolume(value);
+}
+
+cubit.endHistoryGroup(groupId);
+
+print(cubit.undoCount); // 1
+cubit.undo(); // Restores the value before the whole gesture.
+```
+
+Edits made without an active group remain separate history steps, and separate
+groups are also separate steps even when they edit the same parameter.
+`undoCount` and `redoCount` report the number of currently executable steps;
+states skipped by `shouldReplay` do not contribute to those counts.
+
+Temporary synchronization states such as skeleton placeholders can be excluded
+from history by overriding `isTransientState`:
+
+```dart
+class PanelCubit extends ReplayCubit<PanelState> {
+  @override
+  bool isTransientState(PanelState state) => state.isSkeleton;
+}
+```
+
+Temporary states are still emitted to listeners. The durable state after the
+temporary sequence is anchored to the last durable state before it, so undo
+does not stop on a skeleton frame.
+
 ## ReplayCubitMixin
 
 If you wish to be able to use a `ReplayCubit` in conjunction with a different type of cubit like `HydratedCubit`, you can use the `ReplayCubitMixin`.

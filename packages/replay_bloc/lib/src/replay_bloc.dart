@@ -72,7 +72,10 @@ abstract class ReplayBloc<Event extends ReplayEvent, State>
 /// A mixin which enables `undo` and `redo` operations
 /// for [Bloc] classes.
 mixin ReplayBlocMixin<Event extends ReplayEvent, State> on Bloc<Event, State> {
-  late final _changeStack = _ChangeStack<State>(shouldReplay: shouldReplay);
+  late final _changeStack = _ChangeStack<State>(
+    shouldReplay: shouldReplay,
+    isTransientState: isTransientState,
+  );
 
   final BlocObserver _observer = Bloc.observer;
 
@@ -144,6 +147,32 @@ mixin ReplayBlocMixin<Event extends ReplayEvent, State> on Bloc<Event, State> {
   /// Checks wether the undo/redo stack is at the current change.
   bool get canRedo => _changeStack.canRedo;
 
+  /// The number of undo steps currently available.
+  ///
+  /// A coalesced gesture group counts as one step. States skipped by
+  /// [shouldReplay] at undo time do not contribute to this count.
+  int get undoCount => _changeStack.undoCount;
+
+  /// The number of redo steps currently available.
+  ///
+  /// A coalesced gesture group counts as one step. States skipped by
+  /// [shouldReplay] at redo time do not contribute to this count.
+  int get redoCount => _changeStack.redoCount;
+
+  /// Begins one logical edit or continuous gesture group.
+  ///
+  /// Every state emitted before [endHistoryGroup] is merged into a single
+  /// undo/redo step. [groupKey] is optional context such as the parameter
+  /// being edited; each call still creates a distinct group boundary.
+  String beginHistoryGroup([Object? groupKey]) =>
+      _changeStack.beginGroup(groupKey);
+
+  /// Ends the group started by [beginHistoryGroup].
+  ///
+  /// When [groupId] is omitted, the active group is closed. A mismatched
+  /// [groupId] is ignored so an older group cannot close a newer one.
+  void endHistoryGroup([String? groupId]) => _changeStack.endGroup(groupId);
+
   /// Clear undo/redo history.
   void clearHistory() => _changeStack.clear();
 
@@ -152,4 +181,12 @@ mixin ReplayBlocMixin<Event extends ReplayEvent, State> on Bloc<Event, State> {
   /// This is called at the time the state is being restored.
   /// By default [shouldReplay] always returns `true`.
   bool shouldReplay(State state) => true;
+
+  /// Whether [state] is a temporary synchronization state, such as a
+  /// skeleton placeholder, that must not occupy undo or redo history.
+  ///
+  /// Temporary states are still broadcast to listeners. The next durable
+  /// state is anchored to the last durable state before the temporary
+  /// sequence, so undo does not stop on the placeholder.
+  bool isTransientState(State state) => false;
 }
